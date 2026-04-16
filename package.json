@@ -1,0 +1,16 @@
+{
+  "name": "hermes-trace",
+  "version": "2.0.0",
+  "description": "Hermes Agent 观测台 - 实时查看 Hermes 会话详情",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "keywords": ["hermes", "trace", "observability"],
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.2.1",
+    "ws": "^8.20.0"
+  }
+}

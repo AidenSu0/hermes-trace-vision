@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hermes Trace - 观测台</title>
+<!-- 引入 Markdown 渲染和代码高亮库 -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+<style>
+/* Markdown 样式 */
+.markdown-body { font-family: var(--font); color: var(--text); font-size: 13px; line-height: 1.6; }
+.markdown-body p, .markdown-body blockquote, .markdown-body ul, .markdown-body ol, .markdown-body dl, .markdown-body table, .markdown-body pre, .markdown-body details { margin-top: 0; margin-bottom: 16px; }
+.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4, .markdown-body h5, .markdown-body h6 { margin-top: 24px; margin-bottom: 16px; font-weight: 600; line-height: 1.25; }
+.markdown-body h1 { font-size: 2em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+.markdown-body h2 { font-size: 1.5em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+.markdown-body h3 { font-size: 1.25em; }
+.markdown-body h4 { font-size: 1em; }
+.markdown-body h5 { font-size: .875em; }
+.markdown-body h6 { font-size: .85em; color: var(--text2); }
+.markdown-body ul, .markdown-body ol { padding-left: 2em; }
+.markdown-body li+li { margin-top: .25em; }
+.markdown-body code { font-family: var(--font); padding: .2em .4em; margin: 0; font-size: 85%; background-color: rgba(110,118,129,0.4); border-radius: 6px; }
+.markdown-body pre { padding: 16px; overflow: auto; font-size: 85%; line-height: 1.45; background-color: var(--bg2); border-radius: 6px; }
+.markdown-body pre code { padding: 0; margin: 0; font-size: 100%; word-break: normal; white-space: pre; background: transparent; border: 0; }
+.markdown-body a { color: var(--accent); text-decoration: none; }
+.markdown-body a:hover { text-decoration: underline; }
+.markdown-body blockquote { padding: 0 1em; color: var(--text2); border-left: .25em solid var(--border); }
+
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d1117;--bg2:#161b22;--bg3:#21262d;--border:#30363d;
+  --text:#e6edf3;--text2:#8b949e;--accent:#58a6ff;--accent2:#3fb950;
+  --red:#f85149;--orange:#d29922;--purple:#bc8cff;--cyan:#79c0ff;
+  --font:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:13px;line-height:1.5}
+
+.layout{display:flex;height:100vh}
+.sidebar{width:340px;min-width:280px;border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--bg2)}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+.sidebar-header{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.sidebar-header h1{font-size:15px;font-weight:600;color:var(--accent)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent2);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+.session-list{flex:1;overflow-y:auto;padding:8px}
+.session-item{padding:10px 12px;border-radius:6px;cursor:pointer;margin-bottom:4px;border:1px solid transparent;transition:all .15s}
+.session-item:hover{background:var(--bg3);border-color:var(--border)}
+.session-item.active{background:var(--bg3);border-color:var(--accent)}
+.session-item .title{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px}
+.session-item .meta{display:flex;gap:6px;font-size:11px;color:var(--text2);flex-wrap:wrap}
+.session-item .meta .model{color:var(--purple)}
+.session-item .meta .platform{color:var(--cyan)}
+
+.main-header{padding:12px 20px;border-bottom:1px solid var(--border);background:var(--bg2);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.main-header h2{font-size:14px;font-weight:500}
+.badge{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500}
+.badge-model{background:rgba(188,140,255,.15);color:var(--purple)}
+.badge-platform{background:rgba(121,192,255,.15);color:var(--cyan)}
+.badge-tools{background:rgba(63,185,80,.15);color:var(--accent2)}
+.badge-msgs{background:var(--bg3);color:var(--text2)}
+
+.content-area{flex:1;overflow-y:auto;padding:16px 20px}
+
+/* 系统提示词区域 */
+.system-prompt-card{margin-bottom:16px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.system-prompt-card summary{padding:10px 16px;background:var(--bg3);cursor:pointer;font-size:12px;color:var(--orange);font-weight:600;list-style:none;display:flex;align-items:center;gap:6px}
+.system-prompt-card summary::before{content:"▶";font-size:9px;transition:transform .2s}
+.system-prompt-card[open] summary::before{transform:rotate(90deg)}
+.system-prompt-content{padding:12px 16px;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:500px;overflow-y:auto;background:var(--bg);color:var(--text2)}
+
+/* 工具定义 */
+.tools-card{margin-bottom:16px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.tools-card summary{padding:10px 16px;background:var(--bg3);cursor:pointer;font-size:12px;color:var(--accent2);font-weight:600;list-style:none;display:flex;align-items:center;gap:6px}
+.tools-card summary::before{content:"▶";font-size:9px;transition:transform .2s}
+.tools-card[open] summary::before{transform:rotate(90deg)}
+.tool-list{padding:8px 16px}
+.tool-item{padding:4px 0;font-size:12px;border-bottom:1px solid var(--border)}
+.tool-item:last-child{border-bottom:none}
+.tool-item .name{color:var(--accent);font-weight:600}
+.tool-item .desc{color:var(--text2);margin-left:8px}
+
+/* 对话轮次 */
+.turn{margin-bottom:20px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.turn-header{padding:8px 14px;background:var(--bg3);display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;user-select:none}
+.turn-header:hover{background:var(--border)}
+.turn-header::before{content:"▼";font-size:9px;color:var(--text2);transition:transform .2s;display:inline-block}
+.turn.collapsed .turn-header::before{transform:rotate(-90deg)}
+.turn-header .idx{font-weight:700;color:var(--accent)}
+.turn-header .time{color:var(--text2);font-size:11px;margin-left:auto}
+.turn-body{display:block}
+.turn.collapsed .turn-body{display:none}
+
+/* 消息 */
+.msg{padding:10px 14px;border-bottom:1px solid var(--border)}
+.msg:last-child{border-bottom:none}
+.msg-header{font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.msg-header.user{color:var(--accent)}
+.msg-header.assistant{color:var(--accent2)}
+.msg-header.tool{color:var(--purple)}
+.msg-header .finish{font-weight:400;font-size:10px;color:var(--text2);text-transform:none}
+.msg-text{white-space:pre-wrap;word-break:break-word;font-size:13px;padding:6px 8px;background:var(--bg);border-radius:4px;max-height:500px;overflow-y:auto}
+.msg-text.short{max-height:200px}
+
+/* reasoning 折叠 */
+.reasoning{margin:6px 0;border:1px solid rgba(210,153,34,.2);border-radius:6px;overflow:hidden}
+.reasoning summary{padding:6px 10px;font-size:11px;color:var(--orange);cursor:pointer;background:rgba(210,153,34,.05);list-style:none;display:flex;align-items:center;gap:4px}
+.reasoning summary::before{content:"▶";font-size:8px;transition:transform .2s}
+.reasoning[open] summary::before{transform:rotate(90deg)}
+.reasoning-content{padding:8px 10px;font-size:12px;color:var(--text2);white-space:pre-wrap;word-break:break-word;max-height:400px;overflow-y:auto;background:var(--bg)}
+
+/* 工具调用 */
+.tool-call{margin:6px 0;padding:8px 10px;background:var(--bg);border-radius:6px;border:1px solid var(--border)}
+.tool-call-name{color:var(--accent2);font-weight:700;font-size:12px;margin-bottom:4px}
+.tool-call-name .call-id{font-weight:400;font-size:10px;color:var(--text2);margin-left:6px}
+.tool-call-args{font-size:12px;color:var(--text2);max-height:200px;overflow-y:auto;padding:4px 6px;background:var(--bg2);border-radius:3px;margin-top:4px}
+.tool-call-args pre{background:transparent;padding:0;margin:0;font-size:100%}
+.tool-call-args pre code{white-space:pre-wrap;word-break:break-word}
+
+/* 工具返回 */
+.tool-result{margin:0;padding:10px 14px;border-bottom:1px solid var(--border);background:rgba(188,140,255,.02)}
+.tool-result-header{font-size:11px;color:var(--purple);font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.tool-result-content{font-size:12px;max-height:250px;overflow-y:auto;padding:6px 8px;background:var(--bg);border-radius:4px;color:var(--text2)}
+.tool-result-content pre{background:transparent;padding:0;margin:0;font-size:100%}
+.tool-result-content pre code{white-space:pre-wrap;word-break:break-word}
+
+.empty-state{display:flex;align-items:center;justify-content:center;height:100%;color:var(--text2);flex-direction:column;gap:12px}
+.empty-state .icon{font-size:48px;opacity:.3}
+
+.refresh-btn{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;font-family:var(--font)}
+.refresh-btn:hover{background:var(--border)}
+
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bg3);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--border)}
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="dot" id="statusDot"></div>
+      <h1>Hermes Trace</h1>
+      <button class="refresh-btn" onclick="loadSessions()" style="margin-left:auto">刷新</button>
+    </div>
+    <div class="session-list" id="sessionList"></div>
+  </div>
+  <div class="main">
+    <div class="main-header" id="mainHeader" style="display:none"></div>
+    <div class="content-area" id="contentArea">
+      <div class="empty-state">
+        <div class="icon">🔭</div>
+        <p>选择左侧会话查看详情</p>
+        <p style="font-size:11px;color:var(--text2)">实时监听 ~/.hermes/sessions 目录变化</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '/api';
+let currentSession = null;
+
+// 配置 marked
+marked.setOptions({
+  highlight: function(code, lang) {
+    if (lang && hljs.getLanguage(lang)) {
+      try {
+        return hljs.highlight(code, { language: lang }).value;
+      } catch (err) {}
+    }
+    return hljs.highlightAuto(code).value;
+  },
+  breaks: true,
+  gfm: true
+});
+
+// WebSocket 实时刷新
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.type === 'update') {
+      loadSessions();
+      if (data.sessionId) {
+        highlightSession(data.sessionId);
+      }
+      if (currentSession) {
+        const isCurrentUpdating = (data.sessionId === currentSession);
+        const isAtBottom = isScrollAtBottom();
+        
+        loadSession(currentSession).then(() => {
+          if (isCurrentUpdating && isAtBottom) {
+            scrollToBottom();
+          }
+        });
+      }
+    }
+  };
+  ws.onclose = () => {
+    document.getElementById('statusDot').style.background = 'var(--red)';
+    setTimeout(connectWS, 3000);
+  };
+  ws.onopen = () => {
+    document.getElementById('statusDot').style.background = 'var(--accent2)';
+  };
+}
+
+function timeAgo(ts) {
+  if (!ts) return '';
+  const diff = Date.now() - new Date(ts).getTime();
+  if (diff < 60000) return '刚刚';
+  if (diff < 3600000) return Math.floor(diff / 60000) + '分钟前';
+  if (diff < 86400000) return Math.floor(diff / 3600000) + '小时前';
+  return new Date(ts).toLocaleDateString('zh-CN');
+}
+
+function formatTime(ts) {
+  if (!ts) return '';
+  return new Date(ts).toLocaleString('zh-CN', { hour12: false });
+}
+
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function isScrollAtBottom() {
+  const el = document.getElementById('contentArea');
+  const threshold = 100; // 100px tolerance
+  return (el.scrollHeight - el.scrollTop - el.clientHeight) < threshold;
+}
+
+function scrollToBottom() {
+  const el = document.getElementById('contentArea');
+  el.scrollTop = el.scrollHeight;
+}
+
+function highlightSession(sessionId) {
+  const el = document.querySelector(`.session-item[onclick*="${sessionId}"]`);
+  if (el) {
+    el.style.background = 'rgba(88, 166, 255, 0.15)';
+    el.style.borderColor = 'var(--accent)';
+    setTimeout(() => {
+      if (currentSession !== sessionId) {
+        el.style.background = '';
+        el.style.borderColor = '';
+      }
+    }, 1000); // 1秒后恢复
+  }
+}
+
+async function loadSessions() {
+  const res = await fetch(`${API}/sessions`);
+  const data = await res.json();
+  const el = document.getElementById('sessionList');
+  if (data.sessions.length === 0) {
+    el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text2)">暂无会话</div>';
+    return;
+  }
+  el.innerHTML = data.sessions.map(s => `
+    <div class="session-item ${currentSession === s.session_id ? 'active' : ''}" onclick="loadSession('${s.session_id}')">
+      <div class="title">${esc(s.display_name || s.session_id)}</div>
+      <div class="meta">
+        <span class="model">${esc(s.model || '?')}</span>
+        <span class="platform">${esc(s.platform || '')}</span>
+        <span>${s.message_count} msgs</span>
+        <span>${timeAgo(s.last_updated)}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function saveSessionState() {
+  return {
+    scrollTop: document.getElementById('contentArea').scrollTop,
+    systemPromptOpen: document.querySelector('.system-prompt-card')?.open,
+    toolsOpen: document.querySelector('.tools-card')?.open,
+    reasoningOpen: Array.from(document.querySelectorAll('.reasoning')).map(el => el.open),
+    turnCollapsed: Array.from(document.querySelectorAll('.turn')).map(el => el.classList.contains('collapsed')),
+    scrollableTops: Array.from(document.querySelectorAll('.msg-text, .reasoning-content, .tool-call-args, .tool-result-content, .system-prompt-content')).map(el => el.scrollTop)
+  };
+}
+
+function restoreSessionState(state) {
+  if (!state) return;
+  
+  if (state.systemPromptOpen !== undefined) {
+    const el = document.querySelector('.system-prompt-card');
+    if (el) el.open = state.systemPromptOpen;
+  }
+  if (state.toolsOpen !== undefined) {
+    const el = document.querySelector('.tools-card');
+    if (el) el.open = state.toolsOpen;
+  }
+  
+  const reasonings = document.querySelectorAll('.reasoning');
+  state.reasoningOpen.forEach((isOpen, i) => {
+    if (reasonings[i]) reasonings[i].open = isOpen;
+  });
+  
+  const turns = document.querySelectorAll('.turn');
+  if (state.turnCollapsed) {
+    state.turnCollapsed.forEach((isCollapsed, i) => {
+      if (turns[i]) {
+        if (isCollapsed) turns[i].classList.add('collapsed');
+        else turns[i].classList.remove('collapsed');
+      }
+    });
+  }
+
+  const scrollables = document.querySelectorAll('.msg-text, .reasoning-content, .tool-call-args, .tool-result-content, .system-prompt-content');
+  state.scrollableTops.forEach((top, i) => {
+    if (scrollables[i] && top > 0) scrollables[i].scrollTop = top;
+  });
+
+  document.getElementById('contentArea').scrollTop = state.scrollTop;
+}
+
+async function loadSession(id) {
+  const isSameSession = (currentSession === id);
+  const state = isSameSession ? saveSessionState() : null;
+
+  currentSession = id;
+  const res = await fetch(`${API}/sessions/${id}`);
+  const data = await res.json();
+  const m = data.meta;
+
+  // header
+  document.getElementById('mainHeader').style.display = 'flex';
+  document.getElementById('mainHeader').innerHTML = `
+    <h2>${esc(m.session_id)}</h2>
+    <span class="badge badge-model">${esc(m.model)}</span>
+    <span class="badge badge-platform">${esc(m.platform)}</span>
+    <span class="badge badge-tools">${m.tool_count} 工具</span>
+    <span class="badge badge-msgs">${data.raw_message_count} 消息</span>
+    <span style="font-size:11px;color:var(--text2);margin-left:auto">${formatTime(m.session_start)} ~ ${formatTime(m.last_updated)}</span>
+  `;
+
+  // content
+  let html = '';
+
+  // system prompt
+  if (m.system_prompt) {
+    html += `
+      <details class="system-prompt-card">
+        <summary>📜 System Prompt (${m.system_prompt.length} 字符)</summary>
+        <div class="system-prompt-content">${esc(m.system_prompt)}</div>
+      </details>`;
+  }
+
+  // tools
+  if (m.tools && m.tools.length > 0) {
+    html += `
+      <details class="tools-card">
+        <summary>🔧 可用工具 (${m.tools.length})</summary>
+        <div class="tool-list">
+          ${m.tools.map(t => `<div class="tool-item"><span class="name">${esc(t.name)}</span><span class="desc">${esc(t.description)}</span></div>`).join('')}
+        </div>
+      </details>`;
+  }
+
+  // turns
+  html += data.turns.map((turn, idx) => renderTurn(turn, idx)).join('');
+
+  document.getElementById('contentArea').innerHTML = html;
+  
+  if (state) {
+    restoreSessionState(state);
+  }
+  
+  loadSessions(); // refresh sidebar active state
+}
+
+function renderTurn(turn, idx) {
+  const firstTs = turn.user?.timestamp || turn.messages[0]?.timestamp || '';
+
+  // count tool calls in this turn
+  let tcCount = 0;
+  for (const m of turn.messages) {
+    if (m.tool_calls) tcCount += m.tool_calls.length;
+  }
+
+  let badges = '';
+  if (tcCount > 0) badges += `<span class="badge badge-tools" style="font-size:10px;padding:1px 6px">${tcCount} calls</span>`;
+
+  let bodyHtml = '';
+
+  // user message
+  if (turn.user) {
+    bodyHtml += renderUserMsg(turn.user);
+  }
+
+  // render messages in their original order
+  for (const msg of turn.messages) {
+    if (msg.role === 'assistant') bodyHtml += renderAssistantMsg(msg);
+    else if (['tool', 'function', 'ipython'].includes(msg.role)) bodyHtml += renderToolResult(msg);
+  }
+
+  return `
+    <div class="turn">
+      <div class="turn-header" onclick="this.parentElement.classList.toggle('collapsed')">
+        <span class="idx">Turn #${idx + 1}</span>
+        ${badges}
+        <span class="time">${formatTime(firstTs)}</span>
+      </div>
+      <div class="turn-body">${bodyHtml}</div>
+    </div>`;
+}
+
+function renderUserMsg(msg) {
+  let content = '';
+  let images = [];
+  if (typeof msg.content === 'string') {
+    content = msg.content;
+  } else if (Array.isArray(msg.content)) {
+    content = msg.content.map(p => {
+      if (p.type === 'text') return p.text;
+      if (p.type === 'image_url') {
+        images.push(p.image_url.url);
+        return '';
+      }
+      if (p.type === 'image' && p.source && p.source.data) {
+        images.push(`data:${p.source.media_type || 'image/jpeg'};base64,${p.source.data}`);
+        return '';
+      }
+      return JSON.stringify(p);
+    }).join('\n');
+  } else if (msg.content) {
+    content = JSON.stringify(msg.content, null, 2);
+  }
+
+  let imgHtml = images.map(url => `<img src="${url}" style="max-width:100%;max-height:400px;border-radius:6px;margin-top:8px;border:1px solid var(--border)">`).join('');
+
+  return `
+    <div class="msg">
+      <div class="msg-header user">USER <span class="finish">${formatTime(msg.timestamp)}</span></div>
+      <div class="msg-text markdown-body">${marked.parse(content)}${imgHtml}</div>
+    </div>`;
+}
+
+function renderAssistantMsg(msg) {
+  let html = '<div class="msg">';
+  html += `<div class="msg-header assistant">ASSISTANT <span class="finish">${esc(msg.finish_reason || '')} · ${formatTime(msg.timestamp)}</span></div>`;
+
+  // reasoning
+  if (msg.reasoning) {
+    html += `
+      <details class="reasoning">
+        <summary>💭 Reasoning (${msg.reasoning.length} 字符)</summary>
+        <div class="reasoning-content">${esc(msg.reasoning)}</div>
+      </details>`;
+  }
+
+  // content
+  if (msg.content) {
+    let contentStr = typeof msg.content === 'string' 
+      ? msg.content 
+      : (Array.isArray(msg.content) ? msg.content.map(c => c.text || JSON.stringify(c)).join('\n') : JSON.stringify(msg.content));
+    html += `<div class="msg-text markdown-body">${marked.parse(contentStr)}</div>`;
+  }
+
+  // tool calls
+  if (msg.tool_calls && msg.tool_calls.length > 0) {
+    for (const tc of msg.tool_calls) {
+      let args = tc.function?.arguments || '';
+      try { 
+        const parsed = JSON.parse(args);
+        const jsonStr = JSON.stringify(parsed, null, 2);
+        if (jsonStr.length > 100000) {
+          args = esc(jsonStr);
+        } else {
+          args = hljs.highlight(jsonStr, {language: 'json'}).value; 
+        }
+      } catch {
+        args = esc(args);
+      }
+      html += `
+        <div class="tool-call">
+          <div class="tool-call-name">⚡ ${esc(tc.function?.name || 'unknown')}<span class="call-id">${esc(tc.id || '')}</span></div>
+          <div class="tool-call-args"><pre><code class="hljs language-json">${args}</code></pre></div>
+        </div>`;
+    }
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function renderToolResult(msg) {
+  let content = msg.content;
+  if (content === undefined || content === null) {
+    content = '';
+  }
+  
+  let highlighted = '';
+  try {
+    const parsed = typeof content === 'string' ? JSON.parse(content) : content;
+    const jsonStr = JSON.stringify(parsed, null, 2);
+    if (jsonStr.length > 100000) {
+      highlighted = esc(jsonStr);
+    } else {
+      highlighted = hljs.highlight(jsonStr, {language: 'json'}).value;
+    }
+  } catch {
+    highlighted = esc(typeof content === 'string' ? content : JSON.stringify(content, null, 2));
+  }
+
+  return `
+    <div class="tool-result">
+      <div class="tool-result-header">🔧 TOOL RESULT <span style="font-weight:400;font-size:10px;color:var(--text2)">${esc(msg.tool_call_id || '')}</span></div>
+      <div class="tool-result-content"><pre><code class="hljs">${highlighted}</code></pre></div>
+    </div>`;
+}
+
+loadSessions();
+connectWS();
+</script>
+</body>
+</html>
