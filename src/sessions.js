@@ -88,7 +88,8 @@ function getSessionDetail(sessionId) {
   const meta = readSessionMeta(sessionId);
   if (!meta) return null;
 
-  const jsonlLines = readSessionJsonl(sessionId);
+  const jsonlPath = path.join(SESSIONS_DIR, `${sessionId}.jsonl`);
+  const jsonlLines = fs.existsSync(jsonlPath) ? readSessionJsonl(sessionId) : [];
 
   let sessionMetaLine = null;
   const messages = [];
@@ -98,6 +99,13 @@ function getSessionDetail(sessionId) {
       sessionMetaLine = line;
     } else {
       messages.push(line);
+    }
+  }
+
+  // 回退：当没有独立 jsonl 文件时，使用 meta 中内嵌的 messages 字段
+  if (messages.length === 0 && Array.isArray(meta.messages)) {
+    for (const m of meta.messages) {
+      if (m && m.role !== "session_meta") messages.push(m);
     }
   }
 
